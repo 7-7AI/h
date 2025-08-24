@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>竖向滑动选择器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
+        }
+        
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #6a11cb 0%, #2575fc 100%);
+            padding: 20px;
+        }
+        
+        .container {
+            width: 320px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            padding: 20px;
+            text-align: center;
+            backdrop-filter: blur(10px);
+        }
+        
+        h2 {
+            color: white;
+            margin-bottom: 20px;
+            font-weight: 600;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+        }
+        
+        .picker-container {
+            display: flex;
+            justify-content: space-around;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 15px;
+            padding: 15px 10px;
+            margin-bottom: 20px;
+        }
+        
+        .picker-column {
+            width: 30%;
+            height: 200px;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .picker-items {
+            position: relative;
+            transition: transform 0.2s ease-out;
+        }
+        
+        .picker-item {
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            color: rgba(255, 255, 255, 0.5);
+            transition: all 0.3s ease;
+        }
+        
+        .picker-item.selected {
+            color: white;
+            font-weight: bold;
+            font-size: 24px;
+            transform: scale(1.1);
+        }
+        
+        .selection-highlight {
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
+            height: 40px;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 8px;
+            transform: translateY(-50%);
+            pointer-events: none;
+        }
+        
+        .selected-date {
+            color: white;
+            font-size: 24px;
+            font-weight: 600;
+            margin-top: 15px;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+        }
+        
+        .hint {
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 14px;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>选择日期</h2>
+        
+        <div class="picker-container">
+            <!-- 年选择器 -->
+            <div class="picker-column" id="year-picker">
+                <div class="selection-highlight"></div>
+                <div class="picker-items">
+                    <!-- 年份由JS生成 -->
+                </div>
+            </div>
+            
+            <!-- 月选择器 -->
+            <div class="picker-column" id="month-picker">
+                <div class="selection-highlight"></div>
+                <div class="picker-items">
+                    <!-- 月份由JS生成 -->
+                </div>
+            </div>
+            
+            <!-- 日选择器 -->
+            <div class="picker-column" id="day-picker">
+                <div class="selection-highlight"></div>
+                <div class="picker-items">
+                    <!-- 日期由JS生成 -->
+                </div>
+            </div>
+        </div>
+        
+        <div class="selected-date" id="selected-date">
+            2023年6月15日
+        </div>
+        
+        <p class="hint">上下滑动选择日期</p>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function() {
+            // 获取元素
+            const yearPicker = document.getElementById('year-picker');
+            const monthPicker = document.getElementById('month-picker');
+            const dayPicker = document.getElementById('day-picker');
+            const selectedDate = document.getElementById('selected-date');
+            
+            // 生成年份（2020-2030）
+            const years = [];
+            for (let year = 2020; year <= 2030; year++) {
+                years.push(year);
+            }
+            
+            // 生成月份（1-12）
+            const months = [];
+            for (let month = 1; month <= 12; month++) {
+                months.push(month);
+            }
+            
+            // 生成日期（1-31）
+            const days = [];
+            for (let day = 1; day <= 31; day++) {
+                days.push(day);
+            }
+            
+            // 初始化选择器
+            initPicker(yearPicker, years, 3); // 默认选中2023年（索引3）
+            initPicker(monthPicker, months, 5); // 默认选中6月（索引5）
+            initPicker(dayPicker, days, 14); // 默认选中15日（索引14）
+            
+            // 更新显示的日期
+            updateSelectedDate();
+            
+            // 初始化选择器函数
+            function initPicker(container, items, selectedIndex) {
+                const pickerItems = container.querySelector('.picker-items');
+                
+                // 创建选项
+                items.forEach((item, index) => {
+                    const itemElement = document.createElement('div');
+                    itemElement.className = 'picker-item';
+                    itemElement.textContent = item;
+                    itemElement.dataset.index = index;
+                    
+                    if (index === selectedIndex) {
+                        itemElement.classList.add('selected');
+                    }
+                    
+                    pickerItems.appendChild(itemElement);
+                });
+                
+                // 设置初始位置
+                pickerItems.style.transform = `translateY(${-selectedIndex * 40}px)`;
+                
+                // 添加触摸事件
+                let startY, currentY, startTransformY;
+                let isDragging = false;
+                
+                container.addEventListener('touchstart', function(e) {
+                    startY = e.touches[0].clientY;
+                    startTransformY = parseInt(getComputedStyle(pickerItems).transform.split(',')[5] || 0);
+                    isDragging = true;
+                });
+                
+                container.addEventListener('touchmove', function(e) {
+                    if (!isDragging) return;
+                    
+                    currentY = e.touches[0].clientY;
+                    const diffY = currentY - startY;
+                    let newTransformY = startTransformY + diffY;
+                    
+                    // 限制滚动范围
+                    const minY = -((items.length - 1) * 40);
+                    const maxY = 0;
+                    
+                    if (newTransformY > maxY) {
+                        newTransformY = maxY;
+                    } else if (newTransformY < minY) {
+                        newTransformY = minY;
+                    }
+                    
+                    pickerItems.style.transform = `translateY(${newTransformY}px)`;
+                    updateSelection(container, items, newTransformY);
+                });
+                
+                container.addEventListener('touchend', function() {
+                    isDragging = false;
+                    
+                    // 对齐到最近的选项
+                    const currentTransformY = parseInt(getComputedStyle(pickerItems).transform.split(',')[5] || 0);
+                    const index = Math.round(-currentTransformY / 40);
+                    const newTransformY = -index * 40;
+                    
+                    pickerItems.style.transform = `translateY(${newTransformY}px)`;
+                    updateSelection(container, items, newTransformY);
+                    updateSelectedDate();
+                });
+                
+                // 添加鼠标事件（用于桌面设备）
+                container.addEventListener('mousedown', function(e) {
+                    startY = e.clientY;
+                    startTransformY = parseInt(getComputedStyle(pickerItems).transform.split(',')[5] || 0);
+                    isDragging = true;
+                });
+                
+                document.addEventListener('mousemove', function(e) {
+                    if (!isDragging) return;
+                    
+                    currentY = e.clientY;
+                    const diffY = currentY - startY;
+                    let newTransformY = startTransformY + diffY;
+                    
+                    // 限制滚动范围
+                    const minY = -((items.length - 1) * 40);
+                    const maxY = 0;
+                    
+                    if (newTransformY > maxY) {
+                        newTransformY = maxY;
+                    } else if (newTransformY < minY) {
+                        newTransformY = minY;
+                    }
+                    
+                    pickerItems.style.transform = `translateY(${newTransformY}px)`;
+                    updateSelection(container, items, newTransformY);
+                });
+                
+                document.addEventListener('mouseup', function() {
+                    if (!isDragging) return;
+                    isDragging = false;
+                    
+                    // 对齐到最近的选项
+                    const currentTransformY = parseInt(getComputedStyle(pickerItems).transform.split(',')[5] || 0);
+                    const index = Math.round(-currentTransformY / 40);
+                    const newTransformY = -index * 40;
+                    
+                    pickerItems.style.transform = `translateY(${newTransformY}px)`;
+                    updateSelection(container, items, newTransformY);
+                    updateSelectedDate();
+                });
+            }
+            
+            // 更新选中项函数
+            function updateSelection(container, items, transformY) {
+                const index = Math.round(-transformY / 40);
+                const pickerItems = container.querySelectorAll('.picker-item');
+                
+                pickerItems.forEach(item => {
+                    item.classList.remove('selected');
+                });
+                
+                if (pickerItems[index]) {
+                    pickerItems[index].classList.add('selected');
+                }
+            }
+            
+            // 更新显示的日期
+            function updateSelectedDate() {
+                const year = yearPicker.querySelector('.picker-item.selected').textContent;
+                const month = monthPicker.querySelector('.picker-item.selected').textContent;
+                const day = dayPicker.querySelector('.picker-item.selected').textContent;
+                
+                selectedDate.textContent = `${year}年${month}月${day}日`;
+            }
+        });
+    </script>
+</body>
+</html>
